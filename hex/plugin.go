@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"math/big"
 	"path/filepath"
 	"slices"
@@ -111,26 +112,9 @@ func (b *Builder) MainPlugin() sdk.Plugin {
 	p, err := b.Plugin()
 	if err != nil {
 		log.Print(err)
-		return brokenPlugin{err}
+		return sdk.Broken(PluginName, ScriptVersion, err, slices.Collect(maps.Keys((&Plugin{}).Handlers())))
 	}
 	return p
-}
-
-type brokenPlugin struct{ err error }
-
-func (brokenPlugin) Name() string { return PluginName }
-
-// ScriptVersion: a broken configuration says why, not that the binary is to
-// be built again.
-func (brokenPlugin) ScriptVersion() int { return ScriptVersion }
-
-func (p brokenPlugin) Handlers() map[string]sdk.Handler {
-	hs := map[string]sdk.Handler{}
-	for name := range (&Plugin{}).Handlers() {
-		hs[name] = func(context.Context, sdk.Host, []any) (any, error) { return nil, p.err }
-	}
-	hs["status"] = func(context.Context, sdk.Host, []any) (any, error) { return p.err.Error(), nil }
-	return hs
 }
 
 // Plugin serves the sessions.
@@ -169,7 +153,7 @@ func (p *Plugin) Handlers() map[string]sdk.Handler {
 		"getDiff":    p.getDiff,
 		"getStrings": p.getStrings,
 		"sessions":   p.sessionNames,
-		"options":    p.options,
+		"options":    p.custom.OptionsHandler(p.current),
 	}
 }
 
@@ -489,19 +473,9 @@ func (p *Plugin) sessionNames(context.Context, sdk.Host, []any) (any, error) {
 	return names, nil
 }
 
-// options(name) are the options of the session name, or those a start of
-// name would have, without options of its own (goda_hex#get_current()).
-func (p *Plugin) options(_ context.Context, _ sdk.Host, params []any) (any, error) {
-	var name string
-	if err := sdk.DecodeArgs(params, &name); err != nil {
-		return nil, err
-	}
-	if _, args, err := p.session(name); err == nil {
-		return custom.ToMap(args.Options)
-	}
-	o, err := p.resolve(optionMap{"name": name})
-	if err != nil {
-		return nil, err
-	}
-	return custom.ToMap(o)
+// current is the options of the session name, if there is one (the
+// method options).
+func (p *Plugin) current(name string) (Options, bool) {
+	_, args, err := p.session(name)
+	return args.Options, err == nil
 }
