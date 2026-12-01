@@ -108,6 +108,19 @@ function! s:hex() abort
   call goda_hex#ui#hex#do_action('undo')
   call s:check('undo all', [getline(1)[:20], &modified], ['00000000: 48 65 6c 6c', 0])
 
+  " copy (the buffer stays as it is), and paste of what was copied.
+  call s:goto(0)
+  call goda_hex#ui#hex#do_action('selectAddress')
+  call s:goto(1)
+  call goda_hex#ui#hex#do_action('copy')
+  call s:check('copy', [getline(1)[:23], &modified, s:highlights(1)],
+        \ ['00000000: 48 65 6c 6c 6f', 0, []])
+  call s:goto(2)
+  call goda_hex#ui#hex#do_action('paste')
+  call s:check('paste copied', getline(1)[:29], '00000000: 48 65 48 65 6c 6c 6f')
+  call goda_hex#ui#hex#do_action('undo')
+  call s:check('paste undone', [getline(1)[:23], &modified], ['00000000: 48 65 6c 6c 6f', 0])
+
   " search (with "??"), nextSearch, backward; jump.
   call s:goto(0)
   call s:input('search', '6c ??')
@@ -156,6 +169,21 @@ function! s:hex() abort
   call s:check('quit', bufwinid(bufnr('^goda-hex-default$')), -1)
 endfunction
 
+" resize, of a copy: it cannot be undone.
+function! s:resize() abort
+  call goda_hex#start(#{name: 'resize', path: s:file('c.bin')})
+  let resized = ['00000000: 48 65 6c 6c                                     |   Hell']
+  call s:input('resize', '4')
+  call s:check('resize', getline(1, '$'), resized)
+  call s:check('resize modified', &modified, 1)
+  call goda_hex#ui#hex#do_action('undo')
+  call s:check('resize not undone', getline(1, '$'), resized)
+  call s:input('resize', '0x6')
+  call s:check('resize longer', getline(1)[:26], '00000000: 48 65 6c 6c 00 00')
+  setlocal nomodified
+  call goda_hex#ui#hex#do_action('quit')
+endfunction
+
 " The diff with anotherPath: the bytes changed highlighted, nextDiff.
 function! s:diff() abort
   call goda_hex#start(#{name: 'diff', path: s:file('a.bin'), anotherPath: s:file('b.bin')})
@@ -187,6 +215,7 @@ endfunction
 
 try
   call s:hex()
+  call s:resize()
   call s:diff()
   call s:analyze()
 catch
