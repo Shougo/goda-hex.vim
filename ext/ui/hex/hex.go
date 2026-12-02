@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"maps"
 	"math/big"
 	"path/filepath"
 	"strconv"
@@ -75,13 +76,8 @@ func params(a core.Args) (Params, error) {
 	if err != nil {
 		return p, err
 	}
-	hl := map[string]string{}
-	for k, v := range defaultHighlights {
-		hl[k] = v
-	}
-	for k, v := range p.Highlights {
-		hl[k] = v
-	}
+	hl := maps.Clone(defaultHighlights)
+	maps.Copy(hl, p.Highlights)
 	p.Highlights = hl
 	if p.Encoding == "" {
 		p.Encoding = core.UTF8

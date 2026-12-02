@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,10 +99,8 @@ func run(t *testing.T, env []string, name string, args ...string) {
 		t.Fatalf("no result (%v): %v\n%s", err, rerr, out)
 	}
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	for _, l := range lines {
-		if l == "ok" {
-			return
-		}
+	if slices.Contains(lines, "ok") {
+		return
 	}
 	t.Errorf("%s", strings.Join(lines, "\n"))
 }
