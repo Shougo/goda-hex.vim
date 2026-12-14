@@ -51,10 +51,12 @@ adds the UIs and the analyzers, and patches the options:
 A whole one is the author's:
 https://github.com/Shougo/shougo-s-github/tree/master/vim/rc/goda-hex
 
-Build it with |goda_hex#build()|.
+It is built when goda-hex starts first, and again when its sources are
+newer (|goda#outdated()|).  Build it by hand with |goda#rebuild()| ("hex").
 With |g:goda#workspace| (goda-pm.vim sets it), the build uses the plugins
-installed: after an update, build again, with no `go get -u`.  To build
-after every update:
+installed: after an update, it is built again, with no `go get -u`: by the
+installer of goda-pm.vim (goda-pm-ext 0.2.1 or later) if goda-hex is loaded,
+or when it starts next.  No hook_post_update is needed:
 >toml
 	[[plugins]]
 	repo = 'Shougo/goda.vim'
@@ -63,7 +65,6 @@ after every update:
 	repo = 'Shougo/goda-hex.vim'
 	depends = 'goda.vim'
 	lazy = true
-	hook_post_update = 'call goda_hex#build()'
 <
 
 g:goda_hex#config_dir                                   *g:goda_hex#config_dir*
@@ -125,6 +126,7 @@ uiParams		(dict)
 FUNCTIONS                                                  *goda-hex-functions*
 
 goda_hex#build()                                             *goda_hex#build()*
+		Deprecated: |goda#rebuild()| ("hex"; goda.vim 0.19.0 or later).
 		Build the configuration (after "go mod tidy").  The running
 		binary is stopped, and the new one starts with the next
 		request.
@@ -348,7 +350,7 @@ hex.NewHeader reads them from declarations of C ("uint16_t e_type;").
 DIFFERENCES FROM DDX                                              *goda-hex-ddx*
 
 - The configuration is Go (main.go), not TypeScript: ddx#custom#load_config()
-  is |goda_hex#build()|, and the UIs and the analyzers are in the binary
+  is |goda#rebuild()|, and the UIs and the analyzers are in the binary
   (no ddx#custom#alias()). The options are patched there (Builder.PatchGlobal,
   PatchLocal) or given to |goda_hex#start()|, not in Vim script
   (ddx#custom#patch_global()).

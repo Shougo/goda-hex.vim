@@ -58,10 +58,11 @@ go get github.com/Shougo/goda-hex.vim@latest
 go mod tidy
 ```
 
-Build it:
+It is built when goda-hex starts first. To build it by hand, once
+goda-hex is loaded:
 
 ```vim
-call goda_hex#build()
+call goda#rebuild('hex')
 ```
 
 Then:
@@ -85,7 +86,9 @@ differences from ddx.vim.
 
 With [goda-pm.vim](https://github.com/Shougo/goda-pm.vim), the build uses
 the plugins installed (`g:goda#workspace` of goda.vim): after an update,
-build again, with no `go get -u`. To build after every update:
+it is built again, with no `go get -u`: by the installer of goda-pm-ext
+(0.2.1 or later) at once if the plugin is loaded, or when it starts next
+(its sources are newer). No `hook_post_update` is needed:
 
 ```toml
 [[plugins]]
@@ -95,5 +98,4 @@ repo = 'Shougo/goda.vim'
 repo = 'Shougo/goda-hex.vim'
 depends = 'goda.vim'
 lazy = true
-hook_post_update = 'call goda_hex#build()'
 ```
