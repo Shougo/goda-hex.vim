@@ -3,6 +3,8 @@ package hex
 import (
 	"reflect"
 	"testing"
+
+	core "github.com/Shougo/goda-hex.vim/hex"
 )
 
 func TestLines(t *testing.T) {
@@ -80,5 +82,26 @@ func TestJumpAddress(t *testing.T) {
 		if _, err := JumpAddress(bad, 0, 0, 10); err == nil {
 			t.Errorf("%q", bad)
 		}
+	}
+}
+
+func TestNewParams(t *testing.T) {
+	in := New(Params{
+		Split:               "vertical",
+		OverwriteStatusline: new(false),
+		Highlights:          map[string]string{"selected": "Search"},
+	}).New().(*instance)
+	p, err := in.params(core.Args{Params: core.Params{"winWidth": 40}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The zero fields are the defaults.
+	if p.Split != "vertical" || *p.OverwriteStatusline || p.WinWidth != 40 || p.WinHeight != 20 ||
+		p.Highlights["selected"] != "Search" || p.Highlights["changed"] != "ErrorMsg" {
+		t.Errorf("params %+v", p)
+	}
+	// The params of a session do not change those of New.
+	if len(in.p.Highlights) != 1 {
+		t.Errorf("New's params changed: %v", in.p.Highlights)
 	}
 }

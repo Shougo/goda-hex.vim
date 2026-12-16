@@ -11,7 +11,7 @@ import (
 
 func main() {
 	b := hex.New()
-	b.AddUI(hexui.New())
+	b.AddUI(hexui.New(hexui.Params{}))
 	b.AddAnalyzer(elf.New())
 	b.AddAnalyzer(zip.New())
 	b.PatchGlobal(hex.Options{UI: "hex", Analyzers: []string{"elf", "zip"}})

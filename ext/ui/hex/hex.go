@@ -8,12 +8,14 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"maps"
 	"math/big"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,7 +41,7 @@ type Params struct {
 	// selected, tab).
 	Highlights map[string]string `json:"highlights"`
 	// OverwriteStatusline sets 'statusline' of the window.
-	OverwriteStatusline bool `json:"overwriteStatusline"`
+	OverwriteStatusline *bool `json:"overwriteStatusline"`
 	// OverwriteTitle sets 'titlestring' (as when 'laststatus' is 0).
 	OverwriteTitle bool `json:"overwriteTitle"`
 	// Split: "horizontal", "vertical", "floating" (Neovim) or "no".
@@ -57,7 +59,7 @@ func DefaultParams() Params {
 		Encoding:            core.UTF8,
 		FloatingBorder:      "none",
 		Highlights:          map[string]string{},
-		OverwriteStatusline: true,
+		OverwriteStatusline: new(true),
 		Split:               "horizontal",
 		SplitDirection:      "botright",
 		WinHeight:           20,
@@ -71,8 +73,17 @@ var defaultHighlights = map[string]string{
 	"selected": "Visual",
 }
 
-func params(a core.Args) (Params, error) {
-	p, err := core.DecodeParams(a.Params, DefaultParams())
+func (in *instance) params(a core.Args) (Params, error) {
+	// A copy of those of New: the params go over their maps.
+	b, err := json.Marshal(in.p)
+	if err != nil {
+		return in.p, err
+	}
+	var base Params
+	if err := json.Unmarshal(b, &base); err != nil {
+		return in.p, err
+	}
+	p, err := core.DecodeParams(a.Params, base)
 	if err != nil {
 		return p, err
 	}
@@ -85,17 +96,29 @@ func params(a core.Args) (Params, error) {
 	return p, nil
 }
 
-type ui struct{}
+type ui struct{ p Params }
 
-// New returns the UI.
-func New() core.UI { return ui{} }
+// New returns the UI with p, its params in the binary, over DefaultParams
+// (the zero fields of p are the defaults): the uiParams of the options go
+// over them.
+func New(p Params) core.UI {
+	v, def := reflect.ValueOf(&p).Elem(), reflect.ValueOf(DefaultParams())
+	for i := range v.NumField() {
+		if f := v.Field(i); f.IsZero() {
+			f.Set(def.Field(i))
+		}
+	}
+	return ui{p}
+}
 
 func (ui) Name() string { return Name }
 
-func (ui) New() core.Instance { return &instance{selected: -1} }
+func (u ui) New() core.Instance { return &instance{p: u.p, selected: -1} }
 
 // instance is the UI of a session.
 type instance struct {
+	// p are the params of New.
+	p  Params
 	mu sync.Mutex
 	// selected is the address selected (selectAddress), -1 for none.
 	selected int64
@@ -199,7 +222,7 @@ var hexByte = func() (t [256]string) {
 }()
 
 func (in *instance) Redraw(ctx context.Context, h sdk.Host, a core.Args) error {
-	p, err := params(a)
+	p, err := in.params(a)
 	if err != nil {
 		return err
 	}
@@ -476,8 +499,8 @@ func (in *instance) Actions() map[string]core.Action {
 	}
 }
 
-func encoding(a core.Args) string {
-	p, err := params(a)
+func (in *instance) encoding(a core.Args) string {
+	p, err := in.params(a)
 	if err != nil {
 		return core.UTF8
 	}
@@ -487,7 +510,7 @@ func encoding(a core.Args) string {
 // change overwrites the byte (the selection) with the value typed: a byte
 // fills the selection, other values replace it of the same length.
 func (in *instance) change(ctx context.Context, h sdk.Host, a core.Args, tp TypeParams, addr int64) (core.ActionFlags, error) {
-	v, err := inputValue(ctx, h, tp, encoding(a), "New")
+	v, err := inputValue(ctx, h, tp, in.encoding(a), "New")
 	if err != nil || v == nil {
 		return core.None, err
 	}
@@ -580,7 +603,7 @@ func (in *instance) copy(_ context.Context, _ sdk.Host, a core.Args, _ TypeParam
 }
 
 func (in *instance) insert(ctx context.Context, h sdk.Host, a core.Args, tp TypeParams, addr int64) (core.ActionFlags, error) {
-	v, err := inputValue(ctx, h, tp, encoding(a), "New")
+	v, err := inputValue(ctx, h, tp, in.encoding(a), "New")
 	if err != nil || v == nil {
 		return core.None, err
 	}
@@ -597,7 +620,7 @@ func (in *instance) inspect(ctx context.Context, h sdk.Host, a core.Args, tp Typ
 	var msg string
 	switch tp.Type {
 	case "string":
-		s, err := core.Chars(a.Buffer.Bytes(start, n), encoding(a))
+		s, err := core.Chars(a.Buffer.Bytes(start, n), in.encoding(a))
 		if err != nil {
 			return core.None, err
 		}
@@ -713,7 +736,7 @@ func (in *instance) paste(_ context.Context, _ sdk.Host, a core.Args, _ TypePara
 }
 
 func (in *instance) quit(ctx context.Context, h sdk.Host, a core.Args, _ core.Params) (core.ActionFlags, error) {
-	p, err := params(a)
+	p, err := in.params(a)
 	if err != nil {
 		return core.None, err
 	}
@@ -781,7 +804,7 @@ func (in *instance) save(ctx context.Context, h sdk.Host, a core.Args, ap core.P
 }
 
 func (in *instance) searchAction(ctx context.Context, h sdk.Host, a core.Args, tp TypeParams, addr int64) (core.ActionFlags, error) {
-	v, err := inputValue(ctx, h, tp, encoding(a), "Search")
+	v, err := inputValue(ctx, h, tp, in.encoding(a), "Search")
 	if err != nil || v == nil {
 		return core.None, err
 	}
@@ -803,11 +826,11 @@ func (in *instance) selectAddress(_ context.Context, _ sdk.Host, _ core.Args, _ 
 // substitute replaces each value in the selection (all from the address
 // without one) with another.
 func (in *instance) substitute(ctx context.Context, h sdk.Host, a core.Args, tp TypeParams, addr int64) (core.ActionFlags, error) {
-	old, err := inputValue(ctx, h, tp, encoding(a), "Search")
+	old, err := inputValue(ctx, h, tp, in.encoding(a), "Search")
 	if err != nil || old == nil {
 		return core.None, err
 	}
-	nv, err := inputValue(ctx, h, tp, encoding(a), "New")
+	nv, err := inputValue(ctx, h, tp, in.encoding(a), "New")
 	if err != nil || nv == nil {
 		return core.None, err
 	}
@@ -831,7 +854,7 @@ func (in *instance) yank(ctx context.Context, h sdk.Host, a core.Args, tp TypePa
 	b := a.Buffer.Bytes(start, n)
 	text := hexString(b)
 	if tp.Type != "hex" {
-		s, err := core.Chars(b, encoding(a))
+		s, err := core.Chars(b, in.encoding(a))
 		if err != nil {
 			return core.None, err
 		}

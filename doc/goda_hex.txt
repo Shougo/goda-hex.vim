@@ -39,7 +39,7 @@ The configuration is a Go module in |g:goda_hex#config_dir|: a main.go that
 adds the UIs and the analyzers, and patches the options:
 >go
 	b := hex.New()
-	b.AddUI(hexui.New())
+	b.AddUI(hexui.New(hexui.Params{}))
 	b.AddAnalyzer(elf.New())
 	b.AddAnalyzer(zip.New())
 	b.PatchGlobal(hex.Options{
@@ -47,6 +47,15 @@ adds the UIs and the analyzers, and patches the options:
 		Analyzers: []string{"elf", "zip"},
 	})
 	b.Main()
+<
+The params given to the New of a UI are those of the binary, over the
+defaults (a zero field is the default); the uiParams of the options go
+over them:
+>go
+	b.AddUI(hexui.New(hexui.Params{
+		Split:               "vertical",
+		OverwriteStatusline: new(false),
+	}))
 <
 A whole one is the author's:
 https://github.com/Shougo/shougo-s-github/tree/master/vim/rc/goda-hex
