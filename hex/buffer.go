@@ -232,6 +232,10 @@ func (b *Buffer) Remove(addr int64, n int) ([]byte, error) {
 	if len(old) != n {
 		return nil, fmt.Errorf("0x%x bytes from 0x%x are out of the buffer", n, addr)
 	}
+	if n == 0 {
+		// Nothing to undo, as an empty Insert or Change.
+		return old, nil
+	}
 	b.do([]edit{{Addr: addr, Old: old}})
 	return old, nil
 }
@@ -255,7 +259,9 @@ func (b *Buffer) Substitute(addr int64, n int, pattern []int, repl []byte) int {
 		b.apply(e)
 		edits = append(edits, e)
 		end += int64(len(repl) - len(pattern))
-		pos = at + int64(max(len(repl), 1))
+		// After repl: the bytes after the pattern start there (at at
+		// itself when repl is empty).
+		pos = at + int64(len(repl))
 	}
 	if len(edits) > 0 {
 		b.history = append(b.history, edits)

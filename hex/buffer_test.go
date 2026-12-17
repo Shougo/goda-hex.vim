@@ -131,3 +131,28 @@ func TestOpenMissing(t *testing.T) {
 		t.Fatalf("file %q", got)
 	}
 }
+
+func TestRemoveNothing(t *testing.T) {
+	b, _ := open(t, "ab", 0, 0)
+	if err := b.Change(0, []byte("X")); err != nil {
+		t.Fatal(err)
+	}
+	if old, err := b.Remove(1, 0); err != nil || len(old) != 0 {
+		t.Fatalf("Remove(1, 0) = %q, %v", old, err)
+	}
+	// Nothing to undo but the change.
+	if left := b.Undo(); left != 0 {
+		t.Errorf("%d steps left", left)
+	}
+	check(t, b, "ab")
+}
+
+func TestSubstituteWithNothing(t *testing.T) {
+	b, _ := open(t, "aab", 0, 0)
+	if n := b.Substitute(0, 3, []int{'a'}, nil); n != 2 {
+		t.Errorf("%d replaced", n)
+	}
+	check(t, b, "b")
+	b.Undo()
+	check(t, b, "aab")
+}
