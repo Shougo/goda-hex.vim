@@ -24,12 +24,14 @@ type Buffer struct {
 	data     []byte
 	origSize int
 	mtime    time.Time
-	modified bool
 	// changed are the addresses changed (the highlight of the UI).
 	changed map[int64]bool
 	// history and future are the edits to undo and to redo, a step each.
 	history [][]edit
 	future  [][]edit
+	// written is the number of steps in history when the bytes are those of
+	// the file, or -1 when no undo nor redo gives them.
+	written int
 }
 
 // edit replaces Old at Addr with New (an insertion has no Old, a removal no
@@ -52,7 +54,7 @@ func (b *Buffer) Open(path string, offset, length int64) error {
 		return err
 	}
 	b.path, b.offset, b.data, b.origSize = abs, offset, nil, 0
-	b.mtime, b.modified = time.Time{}, false
+	b.mtime, b.written = time.Time{}, 0
 	b.changed = map[int64]bool{}
 	b.history, b.future = nil, nil
 	f, err := os.Open(abs)
@@ -112,7 +114,7 @@ func (b *Buffer) Size() int {
 func (b *Buffer) Modified() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.modified
+	return len(b.history) != b.written
 }
 
 // Changed are the addresses changed.
@@ -169,9 +171,16 @@ func (b *Buffer) do(edits []edit) {
 	for _, e := range edits {
 		b.apply(e)
 	}
+	b.push(edits)
+}
+
+// push adds a step to undo: those to redo are lost.
+func (b *Buffer) push(edits []edit) {
+	if b.written > len(b.history) {
+		b.written = -1
+	}
 	b.history = append(b.history, edits)
 	b.future = nil
-	b.modified = true
 }
 
 // apply replaces e.Old (its length) at e.Addr with e.New, and marks the
@@ -264,9 +273,7 @@ func (b *Buffer) Substitute(addr int64, n int, pattern []int, repl []byte) int {
 		pos = at + int64(len(repl))
 	}
 	if len(edits) > 0 {
-		b.history = append(b.history, edits)
-		b.future = nil
-		b.modified = true
+		b.push(edits)
 	}
 	return len(edits)
 }
@@ -283,7 +290,7 @@ func (b *Buffer) Resize(n int) {
 	}
 	b.history, b.future = nil, nil
 	clear(b.changed)
-	b.modified = true
+	b.written = -1
 }
 
 func reverse(edits []edit) []edit {
@@ -309,7 +316,6 @@ func (b *Buffer) Undo() int {
 	}
 	b.unmark(reverse(step))
 	b.future = append(b.future, step)
-	b.modified = len(b.history) > 0
 	return len(b.history)
 }
 
@@ -326,7 +332,6 @@ func (b *Buffer) Redo() int {
 		b.apply(e)
 	}
 	b.history = append(b.history, step)
-	b.modified = true
 	return len(b.future)
 }
 
@@ -376,8 +381,9 @@ func (b *Buffer) search(addr int64, pattern []int, forward bool) int64 {
 	return -1
 }
 
-// Write writes the buffer to path (that of the file when it is ""), at its
-// offset: the rest of the file follows it when the size changed.
+// Write writes the buffer to the file (path "" or its own), at its offset:
+// the rest of the file follows it when the size changed. Another file gets
+// the bytes of the buffer and no others, and the buffer stays modified.
 func (b *Buffer) Write(path string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -393,8 +399,14 @@ func (b *Buffer) Write(path string) error {
 	if err != nil {
 		return err
 	}
-	data := b.data
-	if len(b.data) != b.origSize {
+	own := path == b.path
+	if bst, err := os.Stat(b.path); !own && err == nil {
+		own = os.SameFile(st, bst)
+	}
+	data, offset, resized := b.data, b.offset, len(b.data) != b.origSize
+	if !own {
+		offset, resized = 0, true
+	} else if resized {
 		// The rest of the file moves.
 		from := b.offset + int64(b.origSize)
 		if from < st.Size() {
@@ -404,21 +416,26 @@ func (b *Buffer) Write(path string) error {
 			}
 			data = slices.Concat(b.data, rest)
 		}
-		if err := f.Truncate(b.offset + int64(len(data))); err != nil {
+	}
+	if _, err := f.WriteAt(data, offset); err != nil {
+		return err
+	}
+	if resized {
+		if err := f.Truncate(offset + int64(len(data))); err != nil {
 			return err
 		}
-	}
-	if _, err := f.WriteAt(data, b.offset); err != nil {
-		return err
 	}
 	if err := f.Sync(); err != nil {
 		return err
 	}
-	if st, err := f.Stat(); err == nil && path == b.path {
+	if !own {
+		return nil
+	}
+	if st, err := f.Stat(); err == nil {
 		b.mtime = st.ModTime()
 	}
 	b.origSize = len(b.data)
-	b.modified = false
+	b.written = len(b.history)
 	return nil
 }
 

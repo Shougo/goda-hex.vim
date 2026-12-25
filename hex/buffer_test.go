@@ -156,3 +156,90 @@ func TestSubstituteWithNothing(t *testing.T) {
 	b.Undo()
 	check(t, b, "aab")
 }
+
+// A write to another file leaves the file of the buffer, and what is not
+// written there.
+func TestWriteOther(t *testing.T) {
+	for _, offset := range []int64{0, 2} {
+		b, path := open(t, "0123456789", offset, 4)
+		if err := b.Insert(offset, []byte("ab")); err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(t.TempDir(), "other")
+		if err := os.WriteFile(other, []byte("something longer"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Write(other); err != nil {
+			t.Fatal(err)
+		}
+		want := string(b.Bytes(offset, b.Size()))
+		if got, _ := os.ReadFile(other); string(got) != want {
+			t.Errorf("offset %d: the other file %q, want %q", offset, got, want)
+		}
+		if !b.Modified() {
+			t.Errorf("offset %d: not modified after a write to another file", offset)
+		}
+		if err := b.Write(""); err != nil {
+			t.Fatal(err)
+		}
+		want = "0123456789"[:offset] + want + "0123456789"[offset+4:]
+		if got, _ := os.ReadFile(path); string(got) != want {
+			t.Errorf("offset %d: the file %q, want %q", offset, got, want)
+		}
+	}
+}
+
+// The file of the buffer by another name is not another file.
+func TestWriteLink(t *testing.T) {
+	b, path := open(t, "0123456789", 2, 4)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(path, link); err != nil {
+		t.Skip(err)
+	}
+	if err := b.Change(2, []byte("X")); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Write(link); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "01X3456789" || b.Modified() {
+		t.Errorf("file %q, modified %v", got, b.Modified())
+	}
+}
+
+func TestModifiedAfterWrite(t *testing.T) {
+	b, path := open(t, "ab", 0, 0)
+	change := func(s string) {
+		t.Helper()
+		if err := b.Change(0, []byte(s)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	modified := func(want bool) {
+		t.Helper()
+		if got := b.Modified(); got != want {
+			t.Errorf("modified %v, want %v (%q)", got, want, b.Bytes(0, b.Size()))
+		}
+	}
+	change("X")
+	if err := b.Write(""); err != nil {
+		t.Fatal(err)
+	}
+	modified(false)
+	b.Undo()
+	modified(true)
+	b.Redo()
+	modified(false)
+	b.Undo()
+	change("Y")
+	modified(true)
+	b.Undo()
+	modified(true)
+	if err := b.Write(""); err != nil {
+		t.Fatal(err)
+	}
+	modified(false)
+	if got, _ := os.ReadFile(path); string(got) != "ab" {
+		t.Errorf("file %q", got)
+	}
+}

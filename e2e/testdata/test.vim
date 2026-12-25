@@ -155,7 +155,10 @@ function! s:hex() abort
   call s:input('change', '21')
   call goda_hex#ui#hex#do_action('save', #{path: s:file('c.bin')})
   call s:check('save', readfile(s:file('c.bin'), 'b')[0][:13], 'Hello, world!!')
-  call s:check('save modified', &modified, 0)
+  call s:check('save modified', &modified, 1)
+  execute 'silent write' fnameescape(s:file('d.bin'))
+  call s:check(':write other', readfile(s:file('d.bin'), 'b')[0][:13], 'Hello, world!!')
+  call s:check(':write other original', readfile(path, 'b')[0], 'Hello, world!')
   call s:input('change', '0a')
   silent write
   call s:check(':write', readfile(path, 'b')[0], 'Hello, world!')

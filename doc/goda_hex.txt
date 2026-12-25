@@ -210,7 +210,8 @@ w:goda_hex_ui_hex_status                             *w:goda_hex_ui_hex_status*
 UI HEX                                                        *goda-hex-ui-hex*
 
 The bytes of the file, sixteen a line: their address, their values, and
-their text.  Its 'filetype' is "goda-hex-hex"; |:write| saves the file.
+their text.  Its 'filetype' is "goda-hex-hex"; |:write| saves the file,
+":write {name}" the bytes of the buffer to another one.
 >vim
 	autocmd FileType goda-hex-hex call s:goda_hex_settings()
 	function s:goda_hex_settings() abort
@@ -304,7 +305,8 @@ redo		Redo what was undone.
 remove		Remove the byte, for paste.
 resize		Make the buffer the size typed (it cannot be undone).
 save		Save the file.  param path: another file (relative to the
-		current directory).
+		current directory), which gets the bytes of the buffer; the
+		buffer stays modified.
 search		Search the value typed.  param direction.
 selectAddress	Select the byte (again: unselect it).
 substitute	Replace a value typed with another, in the range (to the

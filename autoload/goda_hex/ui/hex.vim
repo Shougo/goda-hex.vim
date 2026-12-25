@@ -91,9 +91,14 @@ function! s:buffer(name) abort
     autocmd!
     execute 'autocmd CursorMoved <buffer=' . bufnr . '> call goda_hex#ui#hex#_highlight_cursor()'
     " :write saves the file.
-    execute 'autocmd BufWriteCmd <buffer=' . bufnr . '> call goda_hex#ui#hex#do_action("save")'
+    execute 'autocmd BufWriteCmd <buffer=' . bufnr . '> call s:write(expand("<afile>"), expand("<amatch>"))'
   augroup END
   return [bufnr, 1]
+endfunction
+
+" :write, or ":write {name}": to another file.
+function! s:write(name, path) abort
+  call goda_hex#ui#hex#do_action('save', a:name ==# bufname() ? {} : #{path: a:path})
 endfunction
 
 function! s:open_window(bufnr, p) abort
