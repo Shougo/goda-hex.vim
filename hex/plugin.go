@@ -16,6 +16,7 @@ import (
 	"log"
 	"maps"
 	"math/big"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -209,6 +210,15 @@ func (p *Plugin) start(ctx context.Context, h sdk.Host, params []any) (any, erro
 // the directory of the start).
 func (p *Plugin) open(ctx context.Context, h sdk.Host, a *Args) error {
 	expand := func(path string) (string, error) {
+		// expand() runs a command in backquotes, and matches "[x]": not
+		// for the name of a file that is there.
+		file := path
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(a.Context.Cwd, file)
+		}
+		if _, err := os.Lstat(file); path != "" && err == nil {
+			return file, nil
+		}
 		v, err := h.Call(ctx, "expand", path)
 		if err != nil {
 			return "", err
