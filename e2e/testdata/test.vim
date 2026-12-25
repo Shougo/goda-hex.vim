@@ -187,6 +187,18 @@ function! s:resize() abort
   call goda_hex#ui#hex#do_action('quit')
 endfunction
 
+" A name with characters of a pattern: the same buffer again, and closed.
+function! s:name() abort
+  for name in ['a[1]', 'a*', 'a{b,c}']
+    call goda_hex#start(#{name: name, path: s:file('c.bin')})
+    let bufnr = bufnr('%')
+    call goda_hex#jump(name, 2)
+    call s:check('jump ' . name, goda_hex#ui#hex#_get_current_address(), ['hex', 2])
+    call goda_hex#ui#hex#do_action('quit')
+    call s:check('quit ' . name, bufwinid(bufnr), -1)
+  endfor
+endfunction
+
 " The diff with anotherPath: the bytes changed highlighted, nextDiff.
 function! s:diff() abort
   call goda_hex#start(#{name: 'diff', path: s:file('a.bin'), anotherPath: s:file('b.bin')})
@@ -219,6 +231,7 @@ endfunction
 try
   call s:hex()
   call s:resize()
+  call s:name()
   call s:diff()
   call s:analyze()
 catch

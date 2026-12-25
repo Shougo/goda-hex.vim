@@ -74,9 +74,14 @@ function! goda_hex#ui#hex#_status() abort
         \ line('.'), line('$'), goda_hex#ui#hex#_get_current_address()[1], last)
 endfunction
 
+" The buffer of the session {name} (-1: none): bufnr() takes a pattern.
+function! s:bufnr(name) abort
+  return bufnr('^goda-hex-' . escape(a:name, '\*?[]{},') . '$')
+endfunction
+
 function! s:buffer(name) abort
   let bufname = 'goda-hex-' . a:name
-  let bufnr = bufnr('^' . bufname . '$')
+  let bufnr = s:bufnr(a:name)
   if bufnr > 0 && bufloaded(bufnr)
     return [bufnr, 0]
   endif
@@ -248,7 +253,7 @@ endfunction
 
 " Go to the window of the session {name}, on the byte {address}.
 function! goda_hex#ui#hex#_jump(name, address, offset) abort
-  let winid = bufwinid(bufnr('^goda-hex-' . a:name . '$'))
+  let winid = bufwinid(s:bufnr(a:name))
   if winid < 0
     return
   endif
@@ -259,7 +264,7 @@ endfunction
 " Close the window of the session {name}: the buffer it was started from
 " again without another window.
 function! goda_hex#ui#hex#_quit(name, split, prev_bufnr, prev_winid) abort
-  let bufnr = bufnr('^goda-hex-' . a:name . '$')
+  let bufnr = s:bufnr(a:name)
   for winid in win_findbuf(bufnr)
     call win_gotoid(winid)
     if a:split ==# 'no' || winnr('$') == 1
