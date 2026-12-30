@@ -74,9 +74,16 @@ function! goda_hex#ui#hex#_status() abort
         \ line('.'), line('$'), goda_hex#ui#hex#_get_current_address()[1], last)
 endfunction
 
-" The buffer of the session {name} (-1: none): bufnr() takes a pattern.
+" The buffer of the session {name} (-1: none). Not by bufnr(): it takes a
+" pattern, where "\" does not escape on MS-Windows (it separates paths).
 function! s:bufnr(name) abort
-  return bufnr('^goda-hex-' . escape(a:name, '\*?[]{},') . '$')
+  let bufname = 'goda-hex-' . a:name
+  for bufnr in range(1, bufnr('$'))
+    if bufname(bufnr) ==# bufname
+      return bufnr
+    endif
+  endfor
+  return -1
 endfunction
 
 function! s:buffer(name) abort

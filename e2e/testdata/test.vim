@@ -192,6 +192,11 @@ function! s:name() abort
   for name in ['a[1]', 'a*', 'a{b,c}']
     call goda_hex#start(#{name: name, path: s:file('c.bin')})
     let bufnr = bufnr('%')
+    " (From another directory too.)
+    let cwd = chdir(s:files)
+    call goda_hex#start(#{name: name, path: s:file('c.bin')})
+    call s:check('again ' . name, bufnr('%'), bufnr)
+    call chdir(cwd)
     call goda_hex#jump(name, 2)
     call s:check('jump ' . name, goda_hex#ui#hex#_get_current_address(), ['hex', 2])
     call goda_hex#ui#hex#do_action('quit')
